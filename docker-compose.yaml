@@ -1,0 +1,23 @@
+name: mastra-dev
+
+x-defaults:
+  &defaults
+  init: true
+  tty: true
+  networks:
+    - mastra_network
+
+services:
+  mastra:
+    <<: *defaults
+    build:
+      context: .
+      dockerfile: Dockerfile-dev
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app
+    command: sh -c "npm i && npm run dev"
+
+networks:
+  mastra_network:
