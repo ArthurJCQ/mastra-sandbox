@@ -1,6 +1,7 @@
 import { createTool } from '@mastra/core/tools';
 import { z } from 'zod';
 
+import { getEmbeddings } from '../lib/libsql';
 import { embedQuery } from '../lib/xenova-embeddings';
 import { embeddingOptionsSchema } from '../schemas/embedding-options-schema';
 
@@ -12,8 +13,7 @@ export const embedQueryTool = createTool({
     text: z.string().min(1).describe('Query text to embed'),
   }),
   outputSchema: z.object({
-    vector: z.array(z.number()).describe('Embedding of the query'),
-    dimension: z.number().int().positive().describe('Embedding dimensionality'),
+    response: z.array(z.string()),
   }),
   execute: async ({ context }) => {
     const {
@@ -33,6 +33,11 @@ export const embedQueryTool = createTool({
       precision,
     });
 
-    return { vector, dimension: vector.length };
+    const embeddings = await getEmbeddings(vector);
+    const textChunks = embeddings.map(({ metadata }) =>
+      typeof metadata?.chunkText === 'string' ? metadata.chunkText : ''
+    );
+
+    return { response: textChunks };
   },
 });
