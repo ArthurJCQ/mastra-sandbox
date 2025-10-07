@@ -1,5 +1,5 @@
 import { createStep } from '@mastra/core';
-import { MDocument } from '@mastra/rag';
+import { ChunkParams, ChunkStrategy, MDocument } from '@mastra/rag';
 import { promises as fs } from 'fs';
 import path from 'path';
 import z from 'zod';
@@ -11,12 +11,21 @@ export const transformFileIntoChunks = createStep({
   description: 'Transform a file into chunks, given a file path',
   inputSchema: z.object({
     fileName: z.string().describe('The name of the file to chunk'),
+    chunkSize: z.number().default(2000).describe('The maxSize of the chunks to generate'),
+    overlap: z.number().default(200).describe('The overlap between the chunks'),
+    strategy: z.enum(['recursive', 'character', 'token', 'markdown', 'semantic-markdown', 'html', 'json', 'latex', 'sentence'])
+      .optional()
+      .default('recursive').describe('The strategy to use to chunk the document')
   }),
   outputSchema: z.object({
-    textChunks: z.array(chunkSchema).describe('The array of chunks'),
+    chunkedDocuments: z.array(
+      z.array(
+        chunkSchema
+      ))
+      .describe('The array of chunks'),
   }),
   execute: async ({ inputData, mastra }) => {
-    const { fileName } = inputData;
+    const { fileName, chunkSize, overlap, strategy } = inputData;
     let fileContent = '';
     const rootDir = process.env.MASTRA_ROOT || process.cwd();
     const filePath = path.join(rootDir, 'public', fileName);
@@ -32,10 +41,10 @@ export const transformFileIntoChunks = createStep({
 
     const doc = MDocument.fromMarkdown(fileContent, { source: fileName });
     const chunks = await doc.chunk({
-      strategy: 'recursive',
-      maxSize: 2000,
-      overlap: 200,
-    });
+      strategy: strategy,
+      maxSize: chunkSize,
+      overlap,
+    } as ChunkParams);
 
     const textChunks = chunks.map((chunk: z.infer<typeof chunkSchema>) => ({
       text: chunk.text,
@@ -44,6 +53,6 @@ export const transformFileIntoChunks = createStep({
       },
     }));
 
-    return { textChunks };
+    return { chunkedDocuments: [textChunks] };
   },
 });
