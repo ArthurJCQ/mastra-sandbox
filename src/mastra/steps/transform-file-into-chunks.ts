@@ -4,6 +4,8 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import z from 'zod';
 
+import { chunkSchema } from '../schemas/chunk-schema';
+
 export const transformFileIntoChunks = createStep({
   id: 'transform-file-into-chunks',
   description: 'Transform a file into chunks, given a file path',
@@ -11,14 +13,7 @@ export const transformFileIntoChunks = createStep({
     fileName: z.string().describe('The name of the file to chunk'),
   }),
   outputSchema: z.object({
-    textChunks: z
-      .array(
-        z.object({
-          text: z.string(),
-          metadata: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])),
-        })
-      )
-      .describe('The array of chunks'),
+    textChunks: z.array(chunkSchema).describe('The array of chunks'),
   }),
   execute: async ({ inputData, mastra }) => {
     const { fileName } = inputData;
@@ -42,6 +37,13 @@ export const transformFileIntoChunks = createStep({
       overlap: 200,
     });
 
-    return { textChunks: chunks };
+    const textChunks = chunks.map((chunk: z.infer<typeof chunkSchema>) => ({
+      text: chunk.text,
+      metadata: {
+        source: chunk.metadata.source ?? 'unknown',
+      },
+    }));
+
+    return { textChunks };
   },
 });

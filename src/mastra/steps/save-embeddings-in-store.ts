@@ -2,6 +2,7 @@ import { createStep } from '@mastra/core';
 import z from 'zod';
 
 import { saveEmbeddings } from '../lib/libsql/libsql';
+import { metadataSchema } from '../schemas/metadata-schema';
 
 export const saveEmbeddingsInStore = createStep({
   id: 'save-embeddings-in-store',
@@ -9,7 +10,7 @@ export const saveEmbeddingsInStore = createStep({
   inputSchema: z.object({
     vectors: z.array(z.array(z.number())).describe('Embeddings'),
     dimension: z.number().int().positive().optional().describe('Embedding dimensionality'),
-    metadata: z.array(z.record(z.string(), z.any())).describe('Documents Metadata'),
+    metadata: z.array(metadataSchema).describe('Documents Metadata'),
   }),
   outputSchema: z.object({
     result: z.string(),

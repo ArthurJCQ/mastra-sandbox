@@ -13,7 +13,7 @@ export const embedQueryTool = createTool({
     text: z.string().min(1).describe('Query text to embed'),
   }),
   outputSchema: z.object({
-    response: z.array(z.string()),
+    response: z.string(),
   }),
   execute: async ({ context }) => {
     const {
@@ -34,10 +34,12 @@ export const embedQueryTool = createTool({
     });
 
     const embeddings = await getEmbeddings(vector);
-    const textChunks = embeddings.map(({ metadata }) =>
-      typeof metadata?.chunkText === 'string' ? metadata.chunkText : ''
-    );
+    const response = embeddings
+      .map(({ metadata }) => {
+        return Object.entries(metadata ?? {}).map(([key, value]) => `**${key}**: ${value}`);
+      })
+      .join('\n-------\n');
 
-    return { response: textChunks };
+    return { response };
   },
 });
