@@ -1,5 +1,5 @@
 import { createStep } from '@mastra/core';
-import { ChunkParams, ChunkStrategy, MDocument } from '@mastra/rag';
+import { ChunkParams, MDocument } from '@mastra/rag';
 import { promises as fs } from 'fs';
 import path from 'path';
 import z from 'zod';
@@ -13,27 +13,26 @@ export const transformFileIntoChunks = createStep({
     fileName: z.string().describe('The name of the file to chunk'),
     chunkSize: z.number().default(2000).describe('The maxSize of the chunks to generate'),
     overlap: z.number().default(200).describe('The overlap between the chunks'),
-    strategy: z.enum(['recursive', 'character', 'token', 'markdown', 'semantic-markdown', 'html', 'json', 'latex', 'sentence'])
+    strategy: z
+      .enum(['recursive', 'character', 'token', 'markdown', 'semantic-markdown', 'html', 'json', 'latex', 'sentence'])
       .optional()
-      .default('recursive').describe('The strategy to use to chunk the document')
+      .default('recursive')
+      .describe('The strategy to use to chunk the document'),
+    index: z.string().default('capitals').describe('The database vector index'),
   }),
   outputSchema: z.object({
-    chunkedDocuments: z.array(
-      z.array(
-        chunkSchema
-      ))
-      .describe('The array of chunks'),
+    chunkedDocuments: z.array(z.array(chunkSchema)).describe('The array of chunks'),
+    index: z.string().describe('The database vector index'),
   }),
   execute: async ({ inputData, mastra }) => {
-    const { fileName, chunkSize, overlap, strategy } = inputData;
+    const { fileName, chunkSize, overlap, strategy, index } = inputData;
     let fileContent = '';
     const rootDir = process.env.MASTRA_ROOT || process.cwd();
     const filePath = path.join(rootDir, 'public', fileName);
     mastra.getLogger().info(filePath);
 
     try {
-      const content = await fs.readFile(filePath, 'utf-8');
-      fileContent = content;
+      fileContent = await fs.readFile(filePath, 'utf-8');
     } catch (error) {
       mastra.getLogger().error(`Error reading ${filePath}: ${error.message ?? 'erreur'}`);
       throw error;
@@ -53,6 +52,6 @@ export const transformFileIntoChunks = createStep({
       },
     }));
 
-    return { chunkedDocuments: [textChunks] };
+    return { chunkedDocuments: [textChunks], index };
   },
 });

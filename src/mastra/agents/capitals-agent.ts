@@ -19,7 +19,7 @@ export const capitalsAgent = new Agent({
       - Only answer with historic details and facts, never with today's events and politics
       - Only use data from the context
 
-      Use the embedQueryTool to handle the question of the user. This is your only context to answer.
+      Use the embedQueryTool to handle the question of the user. The index to use is "capitals". This is your only context to answer.
       If no data or no relevant data is returned from the embedQueryTool, just answer you can't answer.
 `,
   model: openRouterAiSdkProvider(DEFAULT_MODEL),

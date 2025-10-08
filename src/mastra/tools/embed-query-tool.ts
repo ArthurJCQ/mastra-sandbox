@@ -10,6 +10,7 @@ export const embedQueryTool = createTool({
   description:
     'Generate a single query embedding using @xenova/transformers with configurable pooling, normalization, and quantization.',
   inputSchema: embeddingOptionsSchema.extend({
+    index: z.string().describe('The database vector index'),
     text: z.string().min(1).describe('Query text to embed'),
   }),
   outputSchema: z.object({
@@ -18,6 +19,7 @@ export const embedQueryTool = createTool({
   execute: async ({ context }) => {
     const {
       text,
+      index,
       model = 'Xenova/all-MiniLM-L6-v2',
       pooling = 'mean',
       normalize = true,
@@ -33,7 +35,7 @@ export const embedQueryTool = createTool({
       precision,
     });
 
-    const embeddings = await getEmbeddings(vector);
+    const embeddings = await getEmbeddings(index, vector);
     const response = embeddings
       .map(({ metadata }) => {
         return Object.entries(metadata ?? {}).map(([key, value]) => `**${key}**: ${value}`);
