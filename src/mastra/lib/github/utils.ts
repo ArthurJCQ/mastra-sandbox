@@ -1,9 +1,11 @@
-import type { RequestError } from "@octokit/types";
+import type { RequestError } from '@octokit/types';
 
-import type { BlogContentMeta, Lang } from "./schemas";
+import { kebabCase } from 'scule';
 
-import { CONTENT_TYPES } from "./constants";
-import { blogContentMetaSchema } from "./schemas";
+import type { BlogContentMeta, ContentLanguage } from './schemas';
+
+import { CONTENT_TYPES } from './constants';
+import { blogContentMetaSchema } from './schemas';
 
 /**
  * Decodes a base64 string to utf-8
@@ -11,65 +13,110 @@ import { blogContentMetaSchema } from "./schemas";
  * @returns The decoded string
  */
 export function decodeBase64ToUtf8(b64: string): string {
-  return Buffer.from(b64, "base64").toString("utf-8");
+  return Buffer.from(b64, 'base64').toString('utf-8');
 }
 
 /**
- * Parses a file or directory name.
- * Example: "_articles/fr/2024-05-12-my-post.md" or "_tutorials/fr/2024-05-12-my-tuto" or "_tutorials/fr/2024-05-12-my-tuto/steps/my-step.md"
+ * Parses a repository-relative content path (article or tutorial), after normalizing it,
+ * and returns validated metadata.
  *
- * @param path - The name of the file or directory to parse.
- * @returns An object containing the metaData, or null if the name is invalid.
+ * Input normalization:
+ *  - Removes a trailing ".md" if present.
+ *  - Removes any trailing slashes.
+ *
+ * Accepted shapes after normalization (no ".md", no trailing slash):
+ *  - _articles/{fr|en}/YYYY-M-D-{slug}
+ *  - _tutorials/{fr|en}/YYYY-M-D-{slug}
+ *  - _tutorials/{fr|en}/YYYY-M-D-{slug}/steps/{stepSlug}
+ *
+ * Behavior:
+ *  - Articles are identified by the "_articles" segment.
+ *  - Tutorials are identified by "_tutorials"; presence of "steps/{stepSlug}" indicates a tutorial step.
+ *  - Slugs may contain dots.
+ *
+ * Returned metadata:
+ *  - `path` is canonicalized:
+ *      - article  -> ends with ".md"
+ *      - tutorial -> ends with "/"
+ *
+ * @param path - Repository-relative path (may end with ".md" and/or a trailing slash).
+ * @returns A validated `BlogContentMeta`.
+ * @throws {Error} If the path does not match the expected format.
  */
-export function getMetaDataByFileOrDirectoryPath(
-  path: string,
-): BlogContentMeta | null {
-  const regex = new RegExp(
-    /^(_(articles|tutorials)\/(fr|en)\/(\d{4}-\d{2}-\d{2})-([^/.]+))(?:\.md|\/steps\/([^/]+)\.md)?$/,
-  );
-  const matches = path.match(regex);
-  if (!matches) return null;
+export function getMetaDataByFileOrDirectoryPath(path: string): BlogContentMeta {
+  const normalized = (path.endsWith('.md') ? path.slice(0, -3) : path).replace(/\/+$/, '');
 
-  const [, pathWithoutExtension, type, lang, date, slug, stepSlug] = matches;
-  const contentType =
-    type === "tutorials" ? CONTENT_TYPES.TUTORIAL : CONTENT_TYPES.ARTICLE;
-  const url = `https://blog.eleven-labs.com/${lang}/${slug}/`;
+  const regex =
+    /^_(?<kind>articles|tutorials)\/(?<language>fr|en)\/(?<date>\d{4}-\d{1,2}-\d{1,2})-(?<slug>[^/]+)(?:\/steps\/(?<stepSlug>[^/]+))?$/;
+
+  const match = normalized.match(regex);
+  if (!match || !match.groups) {
+    throw new Error(`Invalid path format: "${path}". Expected article or tutorial path format.`);
+  }
+
+  const { kind, language, date, slug, stepSlug } = match.groups as {
+    kind: 'articles' | 'tutorials';
+    language: ContentLanguage;
+    date: string;
+    slug: string;
+    stepSlug?: string;
+  };
+
+  const contentType = kind === 'tutorials' ? CONTENT_TYPES.TUTORIAL : CONTENT_TYPES.ARTICLE;
+
+  const baseRepositoryPath = `_${kind}/${language}/${date}-${slug}`;
+  const canonicalPath = contentType === CONTENT_TYPES.ARTICLE ? `${baseRepositoryPath}.md` : `${baseRepositoryPath}/`;
+
+  const baseUrl = `https://blog.eleven-labs.com/${language}/${kebabCase(slug)}/`;
 
   const metaData = {
     contentType,
-    lang,
-    path: `${pathWithoutExtension}${contentType === CONTENT_TYPES.ARTICLE ? ".md" : "/"}`,
+    lang: language,
+    path: canonicalPath,
     date,
-    slug,
-    url,
-    step: stepSlug
-      ? {
-          slug: stepSlug,
-          url: `${url}${stepSlug}`,
-        }
-      : undefined,
+    slug: kebabCase(slug),
+    url: baseUrl,
+    step: stepSlug ? { slug: kebabCase(stepSlug), url: `${baseUrl}${kebabCase(stepSlug)}` } : undefined,
   };
 
   return blogContentMetaSchema.parse(metaData);
 }
 
-export function buildQualifierPath({
-  directory,
-  enabled = true,
-  lang,
-}: {
-  directory: string;
-  enabled?: boolean;
-  lang?: Lang;
-}) {
-  return enabled ? `path:_${directory}${lang ? `/${lang}` : ""}` : "";
+/**
+ * Builds a search qualifier path for repository content.
+ *
+ * This helper is typically used when querying files or directories in the repository.
+ * It generates a path qualifier in the form:
+ *
+ *   `path:_{directory}/{language}`
+ *
+ * Examples:
+ * - `buildQualifierPath({ directory: "articles", language: "fr" })`
+ *   => `"path:_articles/fr"`
+ * - `buildQualifierPath({ directory: "tutorials" })`
+ *   => `"path:_tutorials"`
+ *
+ * @param params - An object containing:
+ *  - `directory`: The base directory name (e.g., `"articles"`, `"tutorials"`).
+ *  - `language`: Optional language code (`"fr"` or `"en"`) to append.
+ *
+ * @returns The constructed qualifier string (e.g., `"path:_articles/fr"`).
+ */
+export function buildQualifierPath({ directory, language }: { directory: string; language?: ContentLanguage }): string {
+  return `path:_${directory}${language ? `/${language}` : ''}`;
 }
 
-export function isNotFoundError(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "status" in err &&
-    (err as RequestError).status === 404
-  );
+/**
+ * Type guard utility to check if an error corresponds to a "Not Found" (404) error
+ * returned by the GitHub API (via Octokit).
+ *
+ * This is useful when distinguishing between missing resources (404)
+ * and other types of errors (authentication, network, 500, etc.).
+ *
+ * @param error - The error object to check.
+ *
+ * @returns `true` if the error is an object with a `status` property equal to 404, otherwise `false`.
+ */
+export function isNotFoundError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'status' in error && (error as RequestError).status === 404;
 }

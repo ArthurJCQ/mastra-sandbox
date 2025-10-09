@@ -1,48 +1,38 @@
 import { createStep } from '@mastra/core';
 import z from 'zod';
 
+import { DATABASE_VECTOR_INDEX } from '../constants/vector-config';
 import { saveEmbeddings, createIndex } from '../lib/libsql';
-import { metadataSchema } from '../schemas/metadata-schema';
+import { embeddingsSchema } from '../schemas/embeddings-schema';
 
 export const saveEmbeddingsInStore = createStep({
   id: 'save-embeddings-in-store',
   description: 'Save the given embedded vectors in store',
-  inputSchema: z.object({
-    embeddings: z
-      .array(
-        z.object({
-          vectors: z.array(z.array(z.number())).describe('Embedding of the provided document'),
-          dimension: z.number().int().positive().optional().describe('Embedding dimensionality'),
-          metadata: z.array(metadataSchema).describe('Documents metadata'),
-        })
-      )
-      .describe('An array of embeddings'),
-    index: z.string().describe('The database vector index'),
-  }),
+  inputSchema: embeddingsSchema,
   outputSchema: z.object({
     result: z.string(),
   }),
-  execute: async ({ inputData, mastra }) => {
-    const { embeddings, index } = inputData;
+  execute: async ({ inputData: embeddings, mastra }) => {
+    const logger = mastra.getLogger();
 
-    mastra.getLogger().info(`Dimensions: ${embeddings[0].dimension} `);
+    logger.info(`Dimensions: ${embeddings[0].dimension} `);
 
     const indexDimension = embeddings[0].dimension;
 
-    mastra.getLogger().info(`INDEX: ${index}`);
-    await createIndex(index, indexDimension ?? 0);
+    logger.info(`INDEX: ${DATABASE_VECTOR_INDEX}`);
+    await createIndex(DATABASE_VECTOR_INDEX, indexDimension ?? 0);
 
-    mastra.getLogger().info(`(Re)created the index ${index} of dimension ${indexDimension}`);
+    logger.info(`(Re)created the index ${DATABASE_VECTOR_INDEX} of dimension ${indexDimension}`);
 
     let count = 0;
 
     for (const embedding of embeddings) {
       const { vectors, metadata } = embedding;
-      await saveEmbeddings(index, vectors, metadata);
+      await saveEmbeddings(DATABASE_VECTOR_INDEX, vectors, metadata);
       count++;
 
       if (count % 50 === 0) {
-        mastra.getLogger().info(`Processed ${count} embeddings...`);
+        logger.info(`Processed ${count} embeddings...`);
       }
     }
 
