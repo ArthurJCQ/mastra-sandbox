@@ -2,21 +2,17 @@ import { DefaultExporter, SamplingStrategyType } from '@mastra/core/ai-tracing';
 import { Mastra } from '@mastra/core/mastra';
 import { VercelDeployer } from '@mastra/deployer-vercel';
 
-import { capitalsAgent } from './agents/capitals-agent';
 import { elevenBlogAgent } from './agents/eleven-blog-agent';
-import { weatherAgent } from './agents/weather-agent';
 import { ENVIRONMENT } from './constants/environments';
 import { langfuseExporter } from './infrastructure/exporter';
 import { logger } from './infrastructure/logger';
 import { storage } from './infrastructure/storage';
 import { mcpServer } from './mcp/mcp-server';
-import { embedDocumentWorflow } from './workflows/embed-document-workflow';
 import { embedElevenBlogWorkflow } from './workflows/embed-eleven-blog-workflow';
-import { weatherWorkflow } from './workflows/weather-workflow';
 
 export const mastra = new Mastra({
-  workflows: { weatherWorkflow, embedDocumentWorflow, embedElevenBlogWorkflow },
-  agents: { weatherAgent, capitalsAgent, elevenBlogAgent },
+  workflows: { embedElevenBlogWorkflow },
+  agents: { elevenBlogAgent },
   mcpServers: { mcpServer },
   storage,
   observability: {

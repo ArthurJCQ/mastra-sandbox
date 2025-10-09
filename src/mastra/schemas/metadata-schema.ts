@@ -1,12 +1,16 @@
 import z from 'zod';
 
-export const metadataSchema = z
-  .object({
+import { blogContentMetaExtendedSchema } from '../lib/github/schemas';
+
+export const metadataSchema = blogContentMetaExtendedSchema
+  .pick({
+    contentType: true,
+    lang: true,
+    slug: true,
+    date: true,
+  })
+  .extend({
     source: z.string().optional(),
     chunkText: z.string().optional(),
-    slug: z.string().optional(),
-    contentType: z.string().optional(),
-    lang: z.string().optional(),
-    date: z.string().optional(),
   })
   .describe('Metadata of a document chunk');
