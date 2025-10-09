@@ -2,35 +2,41 @@ import { QueryResult } from '@mastra/core';
 
 import { libSQLClient, vectorStorage } from '../../infrastructure/storage';
 
+export async function createIndex(index: string, dimension: number) {
+  await vectorStorage.deleteIndex({
+    indexName: index,
+  });
+
+  await vectorStorage.createIndex({
+    indexName: index,
+    dimension: dimension,
+  });
+}
+
 export async function saveEmbeddings(
+  index: string,
   embeddings: number[][],
-  dimension: number,
   metadata?: Record<string, string | number>[]
 ) {
   const sources = [...new Set(metadata?.map((data) => data.source))];
   const sourcesPlaceholder = sources.map(() => '?').join(', ');
   const query = `
-  DELETE FROM eleven
+  DELETE FROM ${index}
   WHERE json_extract(metadata, '$.source') = ${sourcesPlaceholder}
 `;
 
   libSQLClient.execute(query, sources);
 
-  await vectorStorage.createIndex({
-    indexName: 'eleven',
-    dimension: dimension,
-  });
-
-  vectorStorage.upsert({
-    indexName: 'eleven',
+  await vectorStorage.upsert({
+    indexName: index,
     vectors: embeddings,
     metadata: metadata,
   });
 }
 
-export async function getEmbeddings(queryEmbedding: number[]): Promise<QueryResult[]> {
+export async function getEmbeddings(index: string, queryEmbedding: number[]): Promise<QueryResult[]> {
   return await vectorStorage.query({
-    indexName: 'eleven',
+    indexName: index,
     queryVector: queryEmbedding,
     topK: 3,
   });
